@@ -25,54 +25,114 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Install Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          mkdir -p "$ANDROID_HOME"
 
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
+            echo "ERROR: Android SDK manager not found"
             exit 1
           fi
 
-          echo "SDK Manager: $SDKMANAGER"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
 
-          yes | "$SDKMANAGER" --licenses || true
-
-          "$SDKMANAGER" --install \
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0"
+            "platforms;android-33" \
+            "build-tools;33.0.2" \
+            "cmdline-tools;latest" \
+            "cmake;3.10.2.4988404" \
+            "ndk;23.2.8568313"
+
+      - name: Configure Android
+        run: |
+          mkdir -p "$HOME/.android"
+
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
       - name: Install Godot
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.2.2-stable/Godot_v4.2.2-stable_linux.x86_64.zip -O godot.zip
+          wget -q \
+            https://github.com/godotengine/godot/releases/download/4.2.2-stable/Godot_v4.2.2-stable_linux.x86_64.zip \
+            -O godot.zip
+
           unzip -q godot.zip
+
           chmod +x Godot_v4.2.2-stable_linux.x86_64
+
           sudo mv Godot_v4.2.2-stable_linux.x86_64 /usr/local/bin/godot
 
-      - name: Install Godot export templates
-        run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.2.2-stable/Godot_v4.2.2-stable_export_templates.tpz -O templates.tpz
-          mkdir -p ~/.local/share/godot/export_templates/4.2.2.stable
-          unzip -q templates.tpz -d /tmp/godot-templates
-          cp -a /tmp/godot-templates/templates/. ~/.local/share/godot/export_templates/4.2.2.stable/
+          godot --version
 
-      - name: Import Godot project
+      - name: Install Godot Export Templates
+        run: |
+          wget -q \
+            https://github.com/godotengine/godot/releases/download/4.2.2-stable/Godot_v4.2.2-stable_export_templates.tpz \
+            -O templates.tpz
+
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.2.2.stable"
+
+          unzip -q templates.tpz -d /tmp/godot-templates
+
+          cp -a /tmp/godot-templates/templates/. \
+            "$HOME/.local/share/godot/export_templates/4.2.2.stable/"
+
+      - name: Check Godot Project
+        run: |
+          if [ ! -f project.godot ]; then
+            echo "ERROR: project.godot not found in repository root"
+            exit 1
+          fi
+
+          if [ ! -f export_presets.cfg ]; then
+            echo "ERROR: export_presets.cfg not found"
+            exit 1
+          fi
+
+          echo "Project and export presets found!"
+
+      - name: Import Godot Project
         run: |
           godot --headless --editor --path . --quit
 
       - name: Export APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/game.apk
+
+          echo "Starting Android APK export..."
+
+          godot --headless --verbose \
+            --path . \
+            --export-debug "Android" build/game.apk
+
+          if [ ! -s build/game.apk ]; then
+            echo "ERROR: APK was not created!"
+            exit 1
+          fi
+
+          echo "APK successfully created!"
+          ls -lh build/game.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Android-APK
           path: build/game.apk
+          if-no-files-found: error
+          retention-days: 7
