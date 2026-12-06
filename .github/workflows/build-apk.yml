@@ -12,24 +12,26 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.2
+      - name: Install Godot 4.2.2
         run: |
-          wget https://github.com/godotengine/godot/releases/download/4.2.2/Godot_v4.2.2-stable_linux.x86_64.zip
-          unzip Godot_v4.2.2-stable_linux.x86_64.zip -d godot
-          echo "GODOT_PATH=$GITHUB_WORKSPACE/godot/Godot_v4.2.2-stable_linux.x86_64" >> $GITHUB_ENV
+          wget https://github.com/godotengine/godot/releases/download/4.2.2/Godot_v4.2.2-stable_linux.x86_64.zip -O godot.zip
+          unzip godot.zip
+          chmod +x Godot_v4.2.2-stable_linux.x86_64
+          echo "GODOT=$GITHUB_WORKSPACE/Godot_v4.2.2-stable_linux.x86_64" >> $GITHUB_ENV
 
       - name: Install Android Export Templates
         run: |
-          wget https://github.com/godotengine/godot-builds/raw/4.2/templates/android_export_templates.zip -O android_templates.zip
+          wget https://downloads.tuxfamily.org/godotengine/4.2.2/android_export_templates.zip -O android_templates.zip
           mkdir -p ~/.local/share/godot/export_templates/4.2.2/
-          unzip android_templates.zip -d ~/.local/share/godot/export_templates/4.2.2/
+          unzip -o android_templates.zip -d ~/.local/share/godot/export_templates/4.2.2/
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
       - name: Export APK
         run: |
-          $GODOT_PATH --headless --export-release "Android" build/OCTAGON_MMA.apk
+          mkdir -p build
+          $GODOT --headless --export-release "Android" build/OCTAGON_MMA.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
